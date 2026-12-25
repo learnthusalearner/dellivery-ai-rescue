@@ -66,9 +66,10 @@ def test_cors_includes_frontend_url() -> None:
 
 
 def test_health_reports_database_dialect(client: TestClient) -> None:
-    r = client.get("/api/v1/system/health")
+    r = client.get("/api/v1/system/health", headers={"Origin": "https://any-frontend.vercel.app"})
     assert r.status_code == 200
     assert r.json()["database_dialect"] == "sqlite"
+    assert r.headers.get("access-control-allow-origin") == "*"
 
 
 def test_eval_session_recovers_encrypted_key_across_render_restart(
