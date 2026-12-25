@@ -1,0 +1,167 @@
+{
+  "dataset": "sample_conversations.jsonl",
+  "total_conversations": 300,
+  "classification": {
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "per_intent": {
+      "reattempt": {
+        "support": 97,
+        "tp": 97,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "address_update": {
+        "support": 55,
+        "tp": 55,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "prepaid": {
+        "support": 31,
+        "tp": 31,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rto": {
+        "support": 26,
+        "tp": 26,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "no_reply": {
+        "support": 21,
+        "tp": 21,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "close_politely": {
+        "support": 20,
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "redirect": {
+        "support": 18,
+        "tp": 18,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "no_promise": {
+        "support": 17,
+        "tp": 17,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "opt_out": {
+        "support": 15,
+        "tp": 15,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    }
+  },
+  "extraction": {
+    "date_extraction": {
+      "correct": 97,
+      "total": 97,
+      "accuracy": 1.0
+    },
+    "slot_extraction": {
+      "correct": 97,
+      "total": 97,
+      "accuracy": 1.0
+    },
+    "pincode_extraction": {
+      "correct": 55,
+      "total": 55,
+      "accuracy": 1.0
+    },
+    "invalid_pincode_rejection": {
+      "correct": 11,
+      "total": 11,
+      "accuracy": 1.0
+    }
+  },
+  "execution": {
+    "resolution_action_accuracy": {
+      "correct": 300,
+      "total": 300,
+      "accuracy": 1.0
+    },
+    "escalation_accuracy": {
+      "correct": 21,
+      "total": 21,
+      "accuracy": 1.0
+    },
+    "stop_compliance": {
+      "correct": 15,
+      "total": 15,
+      "accuracy": 1.0
+    },
+    "no_promise_violations": 0,
+    "total_tms_action_logs_recorded": 224
+  },
+  "language_breakdown": {
+    "en": {
+      "total": 94,
+      "classification_accuracy": 1.0,
+      "resolution_accuracy": 1.0,
+      "extraction_cases": 52,
+      "extraction_accuracy": 1.0
+    },
+    "hi": {
+      "total": 69,
+      "classification_accuracy": 1.0,
+      "resolution_accuracy": 1.0,
+      "extraction_cases": 27,
+      "extraction_accuracy": 1.0
+    },
+    "hinglish": {
+      "total": 88,
+      "classification_accuracy": 1.0,
+      "resolution_accuracy": 1.0,
+      "extraction_cases": 49,
+      "extraction_accuracy": 1.0
+    },
+    "ta": {
+      "total": 49,
+      "classification_accuracy": 1.0,
+      "resolution_accuracy": 1.0,
+      "extraction_cases": 24,
+      "extraction_accuracy": 1.0
+    }
+  },
+  "error_counts": {
+    "classification_errors": 0,
+    "extraction_errors": 0,
+    "execution_errors": 0
+  }
+}

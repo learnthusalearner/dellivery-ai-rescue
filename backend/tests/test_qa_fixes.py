@@ -1,0 +1,87 @@
+from fastapi.testclient import TestClient
+
+
+def test_qa_bug01_ops_inbox_filters_transcript_and_human_agent_reply(client: TestClient) -> None:
+    # Seed 2 chat sessions with different brands & languages
+    s1 = client.post(
+        "/api/v1/chat/sessions",
+        json={"customer_name": "Priya", "brand": "boAt", "city": "Bengaluru", "reason_code": "COD_NOT_READY", "language": "en"},
+    )
+    assert s1.status_code == 201
+    cid1 = s1.json()["conversation_id"]
+    awb1 = s1.json()["awb"]
+
+    s2 = client.post(
+        "/api/v1/chat/sessions",
+        json={"customer_name": "Karthik", "brand": "Plum", "city": "Chennai", "reason_code": "ADDRESS_ISSUE", "language": "ta"},
+    )
+    assert s2.status_code == 201
+
+    agent_h = {"X-Ops-Token": "dev-ops-agent-token", "X-Ops-User": "fatima"}
+
+    # 1. Ops inbox list + filters
+    all_list = client.get("/api/v1/conversations", headers=agent_h)
+    assert all_list.status_code == 200 and all_list.json()["total"] == 2
+
+    only_ta = client.get("/api/v1/conversations?language=ta&brand=Plum", headers=agent_h)
+    assert only_ta.status_code == 200 and only_ta.json()["total"] == 1
+    assert only_ta.json()["items"][0]["brand"] == "Plum"
+
+    # 2. Detail includes transcript messages & masked PII
+    detail = client.get(f"/api/v1/conversations/{cid1}", headers=agent_h)
+    assert detail.status_code == 200
+    assert len(detail.json()["messages"]) == 1
+    assert detail.json()["masked_address"] == "[REDACTED_ADDRESS]"
+
+    # 3. Manual agent reply rejected while in AI mode (409)
+    r_ai = client.post(f"/api/v1/conversations/{cid1}/messages", json={"content": "Hi from ops"}, headers=agent_h)
+    assert r_ai.status_code == 409
+
+    # 4. Takeover -> manual agent reply succeeds, no-promise guardrail still enforced (422)
+    assert client.post(f"/api/v1/conversations/{cid1}/takeover", json={"note": "handling"}, headers=agent_h).status_code == 200
+    r_bad = client.post(
+        f"/api/v1/conversations/{cid1}/messages",
+        json={"content": "We will give you a 20% off discount right now"},
+        headers=agent_h,
+    )
+    assert r_bad.status_code == 422
+
+    r_ok = client.post(
+        f"/api/v1/conversations/{cid1}/messages",
+        json={"content": "Hi Priya, Fatima here from Dellivery support. How can I help?"},
+        headers=agent_h,
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["sender_type"] == "human_agent"
+
+    # Timeline contains HUMAN_TAKEOVER + human AGENT_REPLY
+    tl = client.get(f"/api/v1/shipments/{awb1}/timeline", headers=agent_h)
+    assert tl.status_code == 200
+    ev_types = {e["event_type"] for e in tl.json()["events"]}
+    assert {"AGENT_REPLY", "HUMAN_TAKEOVER"}.issubset(ev_types)
+
+
+def test_qa_bug02_and_bug03_customer_chat_records_complete_timeline(client: TestClient) -> None:
+    s = client.post(
+        "/api/v1/chat/sessions",
+        json={"customer_name": "Sneha", "brand": "Snitch", "city": "Delhi", "reason_code": "COD_NOT_READY", "language": "hi"},
+    )
+    cid = s.json()["conversation_id"]
+    awb = s.json()["awb"]
+
+    # Prepaid turn + confirmation
+    client.post(f"/api/v1/chat/sessions/{cid}/messages", json={"content": "नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?"})
+    client.post(f"/api/v1/chat/sessions/{cid}/messages", json={"content": "हाँ, सही है"})
+
+    tl = client.get(f"/api/v1/shipments/{awb}/timeline", headers={"X-Ops-Token": "dev-ops-viewer-token"})
+    assert tl.status_code == 200
+    ev_types = {e["event_type"] for e in tl.json()["events"]}
+    assert {
+        "AGENT_REPLY",
+        "CUSTOMER_MESSAGE",
+        "INTENT_DETECTED",
+        "RESOLUTION_PROPOSED",
+        "TMS_WRITE_ATTEMPT",
+        "TMS_WRITE_SUCCEEDED",
+        "SHIPMENT_FINAL_STATUS",
+    }.issubset(ev_types)
