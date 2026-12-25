@@ -42,6 +42,7 @@ class HealthResponse(BaseModel):
     app_name: str
     environment: str
     database: Literal["ok", "error"]
+    database_dialect: str
     alembic_revision: str | None
     delivery_timezone: str
     messaging_provider: str

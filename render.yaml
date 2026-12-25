@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: dellivery-ndr-rescue-api
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install .
+    startCommand: alembic upgrade head && uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/system/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.4"
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_EVAL_ENDPOINTS
+        value: "true"
+      - key: DB_USE_NULL_POOL
+        value: "true"
+      - key: DELIVERY_TIMEZONE
+        value: Asia/Kolkata
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: PII_ENCRYPTION_KEY
+        sync: false
+      - key: PII_HASH_SALT
+        sync: false
+      - key: OPS_ADMIN_TOKEN
+        sync: false
+      - key: OPS_AGENT_TOKEN
+        sync: false
+      - key: OPS_VIEWER_TOKEN
+        sync: false
+      - key: TMS_API_KEY
+        sync: false

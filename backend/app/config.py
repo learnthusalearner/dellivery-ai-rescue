@@ -20,10 +20,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
     enable_eval_endpoints: bool = False
+    frontend_url: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    # Database
+    # Database (SQLite locally; Supabase PostgreSQL on Render)
     database_url: str = "sqlite:///./data/dellivery_ndr.db"
+    db_use_null_pool: bool = False
 
     # Security & PII
     pii_encryption_key: SecretStr = SecretStr("")
@@ -60,6 +62,20 @@ class Settings(BaseSettings):
     ops_other_cost_per_ndr_inr: float | None = Field(default=None, ge=0.0)
     cost_alert_threshold_inr: float = Field(default=10.00, ge=0.0)
 
+    @field_validator(
+        "llm_input_cost_per_1k_inr",
+        "llm_output_cost_per_1k_inr",
+        "messaging_cost_per_conversation_inr",
+        "infra_cost_per_ndr_inr",
+        "ops_other_cost_per_ndr_inr",
+        mode="before",
+    )
+    @classmethod
+    def empty_str_to_none(cls, v):
+        if isinstance(v, str) and v.strip() == "":
+            return None
+        return v
+
     @field_validator("log_level")
     @classmethod
     def normalize_log_level(cls, v: str) -> str:
@@ -71,7 +87,12 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        origins = [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+        if self.frontend_url and self.frontend_url.strip():
+            fe = self.frontend_url.strip().rstrip("/")
+            if fe not in origins:
+                origins.append(fe)
+        return origins
 
 
 @lru_cache(maxsize=1)

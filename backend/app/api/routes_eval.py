@@ -15,6 +15,7 @@ from app.decision.engine import DeterministicResolutionEngine
 from app.ingestion.service import ingest_ndr_event
 from app.nlu.engine import MultilingualConversationEngine
 from app.nlu.schemas import IntentType, SupportedLanguage
+from app.security.pii import PIIVault
 from app.timeline.service import append_shipment_timeline_event
 from app.tms.client import TMSClient, TMSClientError
 from app.tms.rate_limiter import SlidingWindowRateLimiter
@@ -105,14 +106,36 @@ def build_eval_tms_client(api_key: str, settings: Settings) -> TMSClient:
     return TMSClient(settings=scoped_settings, rate_limiter=limiter, max_retries=4)
 
 
-def _store_session_key(conversation_id: str, api_key: str) -> None:
+def _store_session_key(conv: Conversation, api_key: str, settings: Settings) -> None:
+    """Cache key in memory and store Fernet-encrypted ciphertext on conversation for Render restart resilience.
+
+    Raw plaintext API keys are NEVER stored in database tables.
+    """
     with _KEY_LOCK:
-        _SESSION_KEYS[conversation_id] = api_key
+        _SESSION_KEYS[conv.id] = api_key
+    vault = PIIVault(settings.pii_encryption_key.get_secret_value(), app_env=settings.app_env)
+    pending = dict(conv.pending_action_json or {})
+    pending["_eval_key_enc"] = vault.encrypt(api_key)
+    conv.pending_action_json = pending
 
 
-def _get_session_key(conversation_id: str) -> str | None:
+def _get_session_key(conv: Conversation, settings: Settings) -> str | None:
     with _KEY_LOCK:
-        return _SESSION_KEYS.get(conversation_id)
+        cached = _SESSION_KEYS.get(conv.id)
+    if cached:
+        return cached
+    pending = conv.pending_action_json or {}
+    enc = pending.get("_eval_key_enc")
+    if isinstance(enc, str) and enc:
+        try:
+            vault = PIIVault(settings.pii_encryption_key.get_secret_value(), app_env=settings.app_env)
+            decrypted = vault.decrypt(enc)
+            with _KEY_LOCK:
+                _SESSION_KEYS[conv.id] = decrypted
+            return decrypted
+        except Exception:
+            return None
+    return None
 
 
 @router.post("/conversations", response_model=EvalCreateConversationResponse, status_code=status.HTTP_200_OK)
@@ -139,7 +162,7 @@ def eval_start_conversation(
     if conv is None:
         raise NotFoundError(f"Conversation could not be initialized for AWB {body.awb}.")
 
-    _store_session_key(conv.id, body.tms_api_key)
+    _store_session_key(conv, body.tms_api_key, settings)
 
     # Respect pre-existing opt-out suppression
     if conv.state == "SUPPRESSED_OPT_OUT" or conv.state == "OPTED_OUT":
@@ -196,7 +219,7 @@ def eval_send_message(
     if conv is None:
         raise NotFoundError(f"Evaluation conversation {conversation_id} not found.")
 
-    api_key = _get_session_key(conv.id) or settings.tms_api_key.get_secret_value().strip()
+    api_key = _get_session_key(conv, settings) or settings.tms_api_key.get_secret_value().strip()
     if not api_key:
         raise ServiceUnavailableError("No TMS API key associated with this evaluation conversation.")
 
@@ -232,11 +255,22 @@ def eval_send_message(
 
     db.refresh(conv)
     if conv.state == "ACTIVE_AI" and nlu_result.intent == IntentType.ADDRESS_CORRECTION:
-        conv.pending_action_json = {
-            "_draft_intent": nlu_result.intent.value,
-            "_draft_entities": nlu_result.entities.model_dump(mode="json"),
-        }
+        existing_pending = dict(conv.pending_action_json or {})
+        existing_pending["_draft_intent"] = nlu_result.intent.value
+        existing_pending["_draft_entities"] = nlu_result.entities.model_dump(mode="json")
+        conv.pending_action_json = existing_pending
         db.commit()
+    elif conv.state in {"RESOLVED", "OPTED_OUT", "CLOSED_POLITELY"}:
+        # Scrub ephemeral encrypted eval key once conversation reaches terminal state
+        if conv.pending_action_json and "_eval_key_enc" in conv.pending_action_json:
+            cleaned = {k: v for k, v in conv.pending_action_json.items() if k != "_eval_key_enc"}
+            conv.pending_action_json = cleaned or None
+            db.commit()
+    elif conv.state == "AWAITING_CONFIRMATION":
+        # Preserve encrypted eval key across restart while awaiting confirmation
+        if conv.pending_action_json and "_eval_key_enc" not in conv.pending_action_json:
+            _store_session_key(conv, api_key, settings)
+            db.commit()
 
     replies: list[EvalMessageItem] = []
     if decision.reply_text:

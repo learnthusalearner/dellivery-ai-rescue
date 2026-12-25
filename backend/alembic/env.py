@@ -1,11 +1,10 @@
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
 
 from app.config import get_settings
 from app.db.base import Base
-from app.db.session import _ensure_sqlite_parent_dir
+from app.db.session import create_db_engine, normalize_database_url
 import app.db.models  # noqa: F401 - register all ORM models on Base.metadata
 
 config = context.config
@@ -17,7 +16,7 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    return get_settings().database_url
+    return normalize_database_url(get_settings().database_url)
 
 
 def run_migrations_offline() -> None:
@@ -35,16 +34,8 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     url = get_url()
-    _ensure_sqlite_parent_dir(url)
-
-    section = config.get_section(config.config_ini_section, {})
-    section["sqlalchemy.url"] = url
-
-    connectable = engine_from_config(
-        section,
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    # Use create_db_engine directly (avoids configparser '%' issues with URL-encoded Supabase passwords)
+    connectable = create_db_engine(url, use_null_pool=True)
 
     with connectable.connect() as connection:
         context.configure(
@@ -54,6 +45,8 @@ def run_migrations_online() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+
+    connectable.dispose()
 
 
 if context.is_offline_mode():
