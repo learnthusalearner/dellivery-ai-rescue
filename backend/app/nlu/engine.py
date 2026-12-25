@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import re
 
 from app.config import Settings, get_settings
@@ -78,8 +78,14 @@ _DISCOUNT_REFUND_PATTERNS = [
 # --- Confirmation Yes / No ---
 
 _CONFIRM_YES_PATTERNS = [
-    re.compile(r"^\s*(yes|yep|yeah|ok|okay|correct|yes,?\s*correct|confirmed?)\s*[!.?]*\s*$", re.IGNORECASE),
-    re.compile(r"^\s*(haan|han|sahi\s+hai|haan\s+sahi\s+hai|theek\s+hai|ok\s+hai)\s*[!.?]*\s*$", re.IGNORECASE),
+    re.compile(
+        r"^\s*(?:(?:yes|yep|yeah|ok|okay|sure)(?:,?\s*(?:correct|confirm(?:ed)?|please|proceed|go\s+ahead))?|correct|confirm(?:ed)?)\s*[!.?]*\s*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(haan|han|sahi\s+hai|haan,?\s*(?:sahi\s+hai|confirm(?:ed)?|theek\s+hai)|theek\s+hai|ok\s+hai)\s*[!.?]*\s*$",
+        re.IGNORECASE,
+    ),
     re.compile(r"^\s*(हाँ|हां|हाँ,?\s*सही\s*है|सही\s*है|ठीक\s*है)\s*[।!.?]*\s*$"),
     re.compile(r"^\s*(ஆம்|சரி|ஆம்,?\s*சரி)\s*[!.?]*\s*$"),
 ]
@@ -157,11 +163,24 @@ def detect_stop_deterministic(text: str) -> bool:
     return any(p.search(text) for p in _STOP_PATTERNS)
 
 
+_WEEKDAY_MAP: list[tuple[re.Pattern[str], int]] = [
+    (re.compile(r"\b(monday|mon|somvar|somwar)\b|सोमवार|திங்கள்", re.IGNORECASE), 0),
+    (re.compile(r"\b(tuesday|tue|tues|mangalvar|mangalwar)\b|मंगलवार|செவ்வாய்", re.IGNORECASE), 1),
+    (re.compile(r"\b(wednesday|wed|budhvar|budhwar)\b|बुधवार|புதன்", re.IGNORECASE), 2),
+    (re.compile(r"\b(thursday|thu|thur|thurs|guruvar|guruwar)\b|गुरुवार|வியாழன்", re.IGNORECASE), 3),
+    (re.compile(r"\b(friday|fri|shukravar|shukrawar)\b|शुक्रवार|வெள்ளி", re.IGNORECASE), 4),
+    (re.compile(r"\b(saturday|sat|shanivar|shaniwar)\b|शनिवार|சனி", re.IGNORECASE), 5),
+    (re.compile(r"\b(sunday|sun|ravivar|raviwar)\b|रविवार|ஞாயிற்றுக்கிழமை|ஞாயிறு", re.IGNORECASE), 6),
+]
+
+_ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+
+
 def extract_date_and_slot(
     text: str,
     reference_utc: datetime | None = None,
 ) -> tuple[int | None, DeliverySlot | None]:
-    """Extract relative day_offset (0..3) and delivery slot across en/hi/hinglish/ta."""
+    """Extract relative day_offset and delivery slot across en/hi/hinglish/ta (including ISO dates & weekdays)."""
     lower = text.lower()
     day_offset: int | None = None
 
@@ -189,6 +208,25 @@ def extract_date_and_slot(
         day_offset = 0
     elif re.search(r"\b(?:in\s+)?3\s+days\b", lower):
         day_offset = 3
+
+    if day_offset is None:
+        iso_match = _ISO_DATE_RE.search(text)
+        if iso_match:
+            try:
+                parsed_date = date.fromisoformat(iso_match.group(1))
+                day_offset = (parsed_date - ist_today(reference_utc)).days
+            except ValueError:
+                day_offset = None
+
+    if day_offset is None:
+        today = ist_today(reference_utc)
+        for pat, target_wd in _WEEKDAY_MAP:
+            if pat.search(text):
+                delta = (target_wd - today.weekday()) % 7
+                if delta == 0 and re.search(r"\bnext\b", lower):
+                    delta = 7
+                day_offset = delta
+                break
 
     slot: DeliverySlot | None = None
     if re.search(r"\b(morning|subah|subeh)\b", lower) or "सुबह" in text or "காலை" in text:

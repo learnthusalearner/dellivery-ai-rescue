@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchAnalyticsSummary,
   fetchSystemHealth,
@@ -24,24 +24,29 @@ export function App() {
   const [activeTab, setActiveTab] = useState<"chat" | "ops">("chat");
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
-  const [opsToken, setOpsToken] = useState<string>(() =>
-    import.meta.env.DEV ? (import.meta.env.VITE_DEV_OPS_TOKEN ?? "") : ""
-  );
+  const initialToken = import.meta.env.DEV ? (import.meta.env.VITE_DEV_OPS_TOKEN ?? "") : "";
+  const [opsTokenDraft, setOpsTokenDraft] = useState<string>(initialToken);
+  const [opsToken, setOpsToken] = useState<string>(initialToken);
   const [healthErr, setHealthErr] = useState<string | null>(null);
   const [analyticsErr, setAnalyticsErr] = useState<string | null>(null);
+  const analyticsReqId = useRef(0);
 
   const loadAnalytics = useCallback((token: string) => {
-    if (!token.trim()) {
+    const reqId = ++analyticsReqId.current;
+    const trimmed = token.trim();
+    if (!trimmed) {
       setAnalytics(null);
       setAnalyticsErr("Enter an Operations Auth Token above to load analytics and Ops Inbox.");
       return;
     }
-    fetchAnalyticsSummary(token)
+    fetchAnalyticsSummary(trimmed)
       .then((data) => {
+        if (reqId !== analyticsReqId.current) return;
         setAnalytics(data);
         setAnalyticsErr(null);
       })
       .catch((err: unknown) => {
+        if (reqId !== analyticsReqId.current) return;
         setAnalytics(null);
         setAnalyticsErr(err instanceof Error ? err.message : "Unable to load analytics");
       });
@@ -56,8 +61,20 @@ export function App() {
       .catch((err: unknown) => {
         setHealthErr(err instanceof Error ? err.message : "Unable to reach backend API");
       });
-    loadAnalytics(opsToken);
-  }, [loadAnalytics, opsToken]);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "ops") {
+      loadAnalytics(opsToken);
+    }
+  }, [activeTab, loadAnalytics, opsToken]);
+
+  function handleApplyOpsToken(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = opsTokenDraft.trim();
+    setOpsToken(trimmed);
+    loadAnalytics(trimmed);
+  }
 
   return (
     <div className="shell">
@@ -94,19 +111,19 @@ export function App() {
         <WhatsAppChat />
       ) : (
         <>
-          <div className="ops-toolbar">
+          <form className="ops-toolbar" onSubmit={handleApplyOpsToken}>
             <input
               className="token-input"
               type="password"
-              value={opsToken}
-              onChange={(e) => setOpsToken(e.target.value)}
+              value={opsTokenDraft}
+              onChange={(e) => setOpsTokenDraft(e.target.value)}
               placeholder="Ops Auth Token"
               aria-label="Ops Auth Token"
             />
-            <button className="btn" onClick={() => loadAnalytics(opsToken)}>
-              Refresh Analytics
+            <button className="btn" type="submit">
+              Apply &amp; Refresh
             </button>
-          </div>
+          </form>
           <OpsInbox opsToken={opsToken} />
           <main className="grid">
             <section className="card">

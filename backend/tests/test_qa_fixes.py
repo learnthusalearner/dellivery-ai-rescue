@@ -117,3 +117,52 @@ def test_dev_ops_tokens_rejected_in_production(migrated_db_url: str, monkeypatch
             assert r.status_code == 401
     engine.dispose()
     get_settings.cache_clear()
+
+
+def test_yes_confirm_and_sunday_weekday_or_iso_date_extraction(client: TestClient) -> None:
+    from datetime import timedelta
+    from app.core.time_utils import ist_today
+
+    # 1. "Yes, confirm" resolves pending reschedule cleanly (does not escalate to OTHER)
+    s1 = client.post(
+        "/api/v1/chat/sessions",
+        json={"customer_name": "Priya", "brand": "boAt", "city": "Bengaluru", "reason_code": "CUSTOMER_NOT_REACHABLE", "language": "en"},
+    )
+    assert s1.status_code == 201
+    cid1 = s1.json()["conversation_id"]
+
+    d_valid = ist_today() + timedelta(days=1)
+    if d_valid.weekday() == 6:
+        phrase = "Please deliver day after tomorrow evening"
+    else:
+        phrase = "Please deliver tomorrow evening"
+
+    r1 = client.post(f"/api/v1/chat/sessions/{cid1}/messages", json={"content": phrase})
+    assert r1.status_code == 200
+    assert r1.json()["session"]["state"] == "AWAITING_CONFIRMATION"
+
+    r2 = client.post(f"/api/v1/chat/sessions/{cid1}/messages", json={"content": "Yes, confirm"})
+    assert r2.status_code == 200
+    assert r2.json()["session"]["state"] == "RESOLVED"
+    assert r2.json()["session"]["resolution_outcome"] == "reattempt"
+
+    # 2. Weekday name ("Deliver this Sunday morning") & explicit ISO Sunday date are both rejected as Sunday
+    s2 = client.post(
+        "/api/v1/chat/sessions",
+        json={"customer_name": "Arjun", "brand": "boAt", "city": "Bengaluru", "reason_code": "COD_NOT_READY", "language": "en"},
+    )
+    assert s2.status_code == 201
+    cid2 = s2.json()["conversation_id"]
+
+    r_wd = client.post(f"/api/v1/chat/sessions/{cid2}/messages", json={"content": "Deliver this Sunday morning"})
+    assert r_wd.status_code == 200
+    assert "sunday" in (r_wd.json()["ai_message"]["content"] or "").lower()
+
+    days_to_sun = (6 - ist_today().weekday()) % 7
+    next_sun = ist_today() + timedelta(days=days_to_sun)
+    r_iso = client.post(
+        f"/api/v1/chat/sessions/{cid2}/messages",
+        json={"content": f"Deliver on {next_sun.isoformat()} morning"},
+    )
+    assert r_iso.status_code == 200
+    assert "sunday" in (r_iso.json()["ai_message"]["content"] or "").lower()

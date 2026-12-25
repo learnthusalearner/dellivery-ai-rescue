@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   getOpsConversation,
   getShipmentTimeline,
@@ -22,11 +22,14 @@ export function OpsInbox({ opsToken }: { opsToken: string }) {
   const [agentReply, setAgentReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const listReqId = useRef(0);
 
   const loadList = useCallback(async () => {
+    const reqId = ++listReqId.current;
     if (!opsToken.trim()) {
       setItems([]);
       setSelected(null);
+      setTimeline([]);
       setErr("Enter an Operations Auth Token above to view the Ops Inbox.");
       return;
     }
@@ -37,9 +40,14 @@ export function OpsInbox({ opsToken }: { opsToken: string }) {
         control_mode: modeFilter || undefined,
         brand: brandFilter || undefined,
       });
+      if (reqId !== listReqId.current) return;
       setItems(data);
       setErr(null);
     } catch (e: unknown) {
+      if (reqId !== listReqId.current) return;
+      setItems([]);
+      setSelected(null);
+      setTimeline([]);
       setErr(e instanceof Error ? e.message : "Failed to load ops inbox");
     }
   }, [opsToken, stateFilter, langFilter, modeFilter, brandFilter]);
