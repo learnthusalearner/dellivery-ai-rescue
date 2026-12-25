@@ -10,7 +10,15 @@ import app.api.routes_eval as routes_eval
 from app.config import Settings, get_settings
 from app.core.time_utils import ist_today
 from app.db.models import Conversation
-from app.db.session import create_db_engine, get_db, normalize_database_url
+from sqlalchemy.pool import NullPool
+
+from app.db.session import (
+    _is_supabase_direct_ipv6_host,
+    _is_supabase_pooler,
+    create_db_engine,
+    get_db,
+    normalize_database_url,
+)
 from app.main import create_app
 from app.tms.client import TMSClient
 
@@ -29,6 +37,22 @@ def test_postgres_url_normalization_and_sqlite_preserved() -> None:
         == "postgresql+psycopg://user:pass@host:5432/db"
     )
     assert normalize_database_url("sqlite:///./data/dellivery_ndr.db") == "sqlite:///./data/dellivery_ndr.db"
+
+
+def test_supabase_pooler_auto_configures_null_pool_and_disables_prepared_statements() -> None:
+    pooler_url = "postgresql://postgres.demo:secret@aws-1-eu-west-1.pooler.supabase.com:6543/postgres?sslmode=require"
+    direct_url = "postgresql://postgres:secret@db.demo.supabase.co:5432/postgres?sslmode=require"
+
+    assert _is_supabase_pooler(pooler_url) is True
+    assert _is_supabase_direct_ipv6_host(pooler_url) is False
+    assert _is_supabase_pooler(direct_url) is False
+    assert _is_supabase_direct_ipv6_host(direct_url) is True
+
+    engine = create_db_engine(pooler_url)
+    try:
+        assert isinstance(engine.pool, NullPool)
+    finally:
+        engine.dispose()
 
 
 def test_cors_includes_frontend_url() -> None:

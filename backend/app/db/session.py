@@ -34,6 +34,22 @@ def _is_remote_postgres(url: str) -> bool:
     return host not in {"", "localhost", "127.0.0.1", "::1"}
 
 
+def _is_supabase_pooler(url: str) -> bool:
+    if not url.startswith("postgresql"):
+        return False
+    parsed = urlparse(url.replace("postgresql+psycopg://", "postgresql://"))
+    host = (parsed.hostname or "").lower()
+    return host.endswith(".pooler.supabase.com") or parsed.port == 6543
+
+
+def _is_supabase_direct_ipv6_host(url: str) -> bool:
+    if not url.startswith("postgresql"):
+        return False
+    parsed = urlparse(url.replace("postgresql+psycopg://", "postgresql://"))
+    host = (parsed.hostname or "").lower()
+    return host.startswith("db.") and host.endswith(".supabase.co")
+
+
 def create_db_engine(database_url: str | None = None, *, use_null_pool: bool | None = None) -> Engine:
     settings = get_settings()
     raw_url = database_url or settings.database_url
@@ -48,7 +64,12 @@ def create_db_engine(database_url: str | None = None, *, use_null_pool: bool | N
     elif url.startswith("postgresql"):
         if "sslmode=" not in url.lower() and _is_remote_postgres(url):
             connect_args["sslmode"] = "require"
-        null_pool = settings.db_use_null_pool if use_null_pool is None else use_null_pool
+        is_pooler = _is_supabase_pooler(url)
+        if is_pooler:
+            # Supabase Transaction Pooler (PgBouncer/Supavisor on :6543) does not support
+            # psycopg v3 server-side prepared statements across pooled transactions.
+            connect_args["prepare_threshold"] = None
+        null_pool = (settings.db_use_null_pool or is_pooler) if use_null_pool is None else use_null_pool
         if null_pool:
             engine_kwargs["poolclass"] = NullPool
         else:

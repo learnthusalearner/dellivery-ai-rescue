@@ -4,7 +4,7 @@ from alembic import context
 
 from app.config import get_settings
 from app.db.base import Base
-from app.db.session import create_db_engine, normalize_database_url
+from app.db.session import _is_supabase_direct_ipv6_host, create_db_engine, normalize_database_url
 import app.db.models  # noqa: F401 - register all ORM models on Base.metadata
 
 config = context.config
@@ -37,16 +37,26 @@ def run_migrations_online() -> None:
     # Use create_db_engine directly (avoids configparser '%' issues with URL-encoded Supabase passwords)
     connectable = create_db_engine(url, use_null_pool=True)
 
-    with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            render_as_batch=url.startswith("sqlite"),
-        )
-        with context.begin_transaction():
-            context.run_migrations()
-
-    connectable.dispose()
+    try:
+        with connectable.connect() as connection:
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                render_as_batch=url.startswith("sqlite"),
+            )
+            with context.begin_transaction():
+                context.run_migrations()
+    except Exception as exc:
+        if _is_supabase_direct_ipv6_host(url) and "network is unreachable" in str(exc).lower():
+            raise RuntimeError(
+                "Supabase direct host 'db.<project-ref>.supabase.co:5432' is IPv6-only and unreachable "
+                "from IPv4-only environments like Render. Update DATABASE_URL to your Supabase IPv4 "
+                "Pooler URI (Supabase Dashboard -> Connect -> Transaction pooler port 6543 or Session "
+                "pooler port 5432, e.g. postgresql://postgres.<project-ref>:<password>@aws-1-<region>.pooler.supabase.com:6543/postgres?sslmode=require)."
+            ) from exc
+        raise
+    finally:
+        connectable.dispose()
 
 
 if context.is_offline_mode():
