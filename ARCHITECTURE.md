@@ -641,9 +641,21 @@ dellivery-ndr-rescue/
 
 ---
 
-## 9. Deployment Architecture (Pilot vs. Production Path)
+## 9. Key Architectural Trade-offs
 
-- **Pilot Deployment (Current):** Single-node FastAPI (`uvicorn`) + SQLite in WAL mode (Alembic revision `3ecf9bcf49a8`) + React/Vite SPA (`frontend/dist`) + env-configured secrets (`.env`).
+| Decision | Chosen Approach | Alternative Considered | Rationale & Trade-off |
+|---|---|---|---|
+| **NLU vs. Direct LLM Tool Calling** | Deterministic local multilingual NLU + optional PII-redacted LLM fallback feeding a strict deterministic decision engine | Allowing an LLM to call TMS endpoints directly via tool-calling | Guarantees zero unauthorized promises, deterministic STOP opt-out before any external call, strict IST Sunday/3-day & pincode validation, and predictable cost (<₹10/rescue). Trade-off: nuanced free-form edge cases outside local patterns require enabling the redacted LLM fallback or escalating to ops. |
+| **Idempotent Write Recovery** | Persist deterministic `Idempotency-Key` before HTTP call; on timeout, mark `UNKNOWN_TIMEOUT` and reconcile via `GET /v1/shipments/{awb}` before retrying | Blindly retrying `POST` on timeout with a fresh request | Prevents duplicate reattempts when TMS processes a write but drops the HTTP response. Trade-off: adds one extra `GET` reconciliation call during network faults. |
+| **Dual Database Support (SQLite + PostgreSQL)** | SQLAlchemy 2.x + Alembic with `normalize_database_url()` supporting local SQLite WAL and remote Supabase PostgreSQL (`psycopg` v3, `NullPool` + `prepare_threshold=None` for Transaction Pooler `:6543`) | PostgreSQL-only or SQLite-only | Enables zero-setup local dev/testing while running persistent multi-restart deployments on Render + Supabase. Trade-off: migrations must stay compatible with both SQLite batch mode and PostgreSQL transactional DDL. |
+| **Webhook Security Compensating Control** | Server-side re-verification via `GET /v1/ndr?awb=...` + strict schema validation + idempotent `ndr_id` dedupe | Inventing an undocumented HMAC signature check | The TMS sandbox does not issue a webhook signing secret; verifying against the live TMS API prevents spoofed webhooks without breaking compatibility. Trade-off: consumes 1 rate-limited TMS `GET` per incoming webhook. |
+| **Eval Session Key Storage** | In-memory cache + Fernet-encrypted ciphertext (`PIIVault`) in `conversations.pending_action_json`, scrubbed on terminal state | Storing raw plaintext `tms_api_key` in DB or keeping only in-memory | Survives Render free-tier restarts during multi-turn `/api/eval/*` runs while never storing raw plaintext API keys in DB tables. |
+
+---
+
+## 10. Deployment Architecture (Pilot vs. Production Path)
+
+- **Current Deployed Pilot Architecture:** FastAPI (`uvicorn`) on Render (`render.yaml`, Python `3.12.4`) + Supabase PostgreSQL 17 (`psycopg` v3 via IPv4 Transaction Pooler `:6543`, Alembic revision `2dd01c105893`) + React/Vite SPA on Vercel (`frontend/dist`) + env-configured secrets. Local dev continues to support SQLite WAL out of the box.
 - **Production Target Architecture:**
   - **API & Worker Tier:** Containerized FastAPI replicas + dedicated background worker replicas behind an HTTPS load balancer (with IP allowlisting for `/api/v1/webhooks/tms`).
   - **Database Tier:** Managed PostgreSQL (reusing existing SQLAlchemy models & Alembic migrations) with row-level locking (`SELECT ... FOR UPDATE SKIP LOCKED`) for multi-worker job claiming.

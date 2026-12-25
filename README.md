@@ -346,5 +346,41 @@ Implemented in [service.py](backend/app/analytics/service.py) and [routes_analyt
 ### Known Limitations
 1. **No Live Messaging Provider:** No WhatsApp Business API or SMS BSP is supplied in the pilot pack; live customer outreach requires integrating a real BSP implementing `MessagingProvider`.
 2. **Undocumented TMS Webhook Auth:** `POST /v1/webhooks` does not return a signing secret; mitigated by server-side `GET /v1/ndr?awb=...` verification.
-3. **Ops UI Scope:** Current React dashboard covers live System Health, Observed Pilot Analytics, Cost Tracking, and 4-Week Targets; full interactive Ops Inbox/Chat composer UI is not yet built on the frontend (backend takeover/resume/PII-reveal APIs are implemented and tested).
-4. **Pilot Storage & Auth:** SQLite WAL and static env Ops tokens are used for single-node pilot deployment; production requires PostgreSQL, KMS key management, and SSO/JWT.
+3. **Auth Mechanism:** Static environment-configured RBAC tokens (`OPS_ADMIN_TOKEN`, `OPS_AGENT_TOKEN`, `OPS_VIEWER_TOKEN`) are used for pilot operations access; production enterprise deployment should migrate to SSO/JWT and cloud KMS.
+
+---
+
+## 17. Test Logins, Feature Status & AI Usage Log
+
+### Test Logins & Access
+- **Customer Chat UI (Public — No Login Required):** Open the frontend URL (locally `http://localhost:5173`, or live deployment) and use the **Customer Chat** tab directly to create and interact with multilingual shipment conversations.
+- **Operations Inbox, Takeover & Analytics (Role-Based Token via `X-Ops-Token`):**
+  - **Local Development (`APP_ENV=development` only):**
+    - Admin: `dev-ops-admin-token` (all ops endpoints + PII reveal + brand config updates)
+    - Agent: `dev-ops-agent-token` (Ops Inbox, takeover, resume AI, manual replies, timeline)
+    - Viewer: `dev-ops-viewer-token` (read-only inbox, timeline, analytics)
+  - **Production / Staging (`APP_ENV=production`):** Default `dev-ops-*` tokens are strictly rejected with HTTP `401`. Configure strong random values for `OPS_ADMIN_TOKEN`, `OPS_AGENT_TOKEN`, and `OPS_VIEWER_TOKEN` in your deployment environment.
+- **Automated Evaluation Endpoints (Exact Contract):**
+  - `POST /api/eval/conversations` (`{"awb", "tms_api_key"}` → `{"conversation_id", "messages": [{"text"}]}`)
+  - `POST /api/eval/conversations/{conversation_id}/messages` (`{"text"}` → `{"messages": [{"text"}]}`)
+  - Enabled when `ENABLE_EVAL_ENDPOINTS=true` (returns `404` when disabled).
+
+### Feature Status
+| Feature | Requirement | Status | Notes |
+|---|---|---|---|
+| Discovery Brief (`docs/discovery.md`, ≤2 pages) | M1 | Complete | Concise pilot discovery, KPIs, risks & rollout plan |
+| TMS Client (pagination, 30 req/min limiter, `429`/`5xx` backoff, `Idempotency-Key`) | M2 | Complete | Live-verified against supplied TMS sandbox |
+| Multilingual Conversation Engine (`en`, `hi`, `hinglish`, `ta`) | M3 | Complete | Local multilingual NLU + optional PII-redacted LLM adapter |
+| Deterministic Resolution Engine & Append-Only Shipment Timeline | M4 | Complete | Lost-response timeout reconciliation & duplicate-reattempt prevention |
+| Customer WhatsApp-Style Chat UI | M3/UI | Complete | Live multi-session chat, quick replies, STOP lock, New Chat flow |
+| Operations Dashboard (Inbox, Filters, Takeover, Manual Reply, Timeline, Analytics) | M5 | Complete | RBAC-protected (`X-Ops-Token`), masked PII by default |
+| Safety & Security (PII masking, deterministic STOP, abuse closure, no promises) | M6 | Complete | Verified via adversarial & prompt-injection tests |
+| 300-Conversation Automated Evaluation Harness | G1 | Complete | `300/300` evaluated, `1.0000` Macro F1, `0` skipped (`evaluation_report.md`) |
+| Configurable Brand Settings (tone, languages, allowed actions, reminders) | G2 | Complete | Persisted in DB (`brand_configs`), enforced in decision engine |
+| PostgreSQL + SQLite Dual Support & Render/Vercel Deployment | Deploy | Complete | `psycopg` v3 + Alembic 4 migrations verified on Supabase PostgreSQL 17 |
+| Live WhatsApp / SMS Messaging Provider | External | Not Included | Abstracted behind `MessagingProvider`; simulator used in pilot |
+
+### AI Usage Log
+- **AI Assistance Used During Development:** Used an AI coding assistant (Antigravity / Gemini) iteratively across architecture design, boilerplate scaffolding, FastAPI/SQLAlchemy/React implementation, automated test writing, and live QA debugging.
+- **Human Verification & Ownership:** All requirements, TMS sandbox schemas, safety guardrails (deterministic STOP, IST Sunday/3-day rules, pincode validation, idempotent write reconciliation, PII redaction), database migrations, 300-conversation evaluation metrics, and live Render/Vercel/Supabase deployment checks were reviewed, executed, and verified directly against real test suites and live endpoints.
+- **Runtime AI Design:** Customer-facing NLU defaults to a deterministic local multilingual engine (`LLM_PROVIDER=none`) for zero-latency, zero-PII-leakage, predictable unit economics, with an optional PII-redacted `RedactedLLMAdapter` (`openai`/`gemini`) that never receives raw phone numbers or street addresses and never executes TMS writes directly.
