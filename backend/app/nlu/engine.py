@@ -34,9 +34,15 @@ _HINGLISH_TOKENS = frozenset(
 # --- Deterministic Opt-Out (STOP) ---
 
 _STOP_PATTERNS = [
-    re.compile(r"^\s*stop\s*[!.?]*\s*$", re.IGNORECASE),
-    re.compile(r"\bstop\b.*\b(band\s+karo|messaging|messages|texting|bhejna)\b", re.IGNORECASE),
-    re.compile(r"\b(unsubscribe|opt[\s-]?out|do\s+not\s+message|don'?t\s+message)\b", re.IGNORECASE),
+    re.compile(
+        r"^\s*(?:please\s+)?stop(?:\s+(?:it|now|please|this|all|again|immediately|sending|calling|contacting|texting|messaging|messages|me))*\s*[!.?]*\s*$",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bstop\b.*\b(band\s+karo|messaging|messages|texting|sending|calling|contacting|bhejna)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(unsubscribe|opt[\s-]?out|do\s+not\s+(?:message|text|contact)|don'?t\s+(?:message|text|contact)|dont\s+(?:message|text|contact))\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"(संदेश\s*बंद|मैसेज\s*बंद|भेजना\s*बंद)", re.IGNORECASE),
     re.compile(r"(நிறுத்து|மெசேஜ்\s*வேண்டாம்)", re.IGNORECASE),
 ]

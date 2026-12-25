@@ -123,10 +123,10 @@ export function WhatsAppChat() {
         use_live_sandbox: false,
       });
       setShowNewForm(false);
+      setDraft("");
       setActiveSession(created);
       setMobileShowList(false);
-      const updated = await listChatSessions();
-      setSessions(updated);
+      setSessions((prev) => [created, ...prev.filter((s) => s.conversation_id !== created.conversation_id)]);
       setConnected(true);
     } catch (err: unknown) {
       setConnected(false);
@@ -158,11 +158,20 @@ export function WhatsAppChat() {
     }
   }
 
-  const isInputLocked =
-    !activeSession ||
-    sending ||
-    activeSession.state === "OPTED_OUT" ||
-    activeSession.state === "CLOSED_POLITELY";
+  function openNewChatForm() {
+    setShowNewForm(true);
+    setMobileShowList(true);
+    setActiveSession(null);
+    setDraft("");
+    setError(null);
+  }
+
+  const isTerminalState =
+    activeSession?.state === "OPTED_OUT" ||
+    activeSession?.state === "CLOSED_POLITELY" ||
+    activeSession?.state === "RESOLVED";
+
+  const isInputLocked = !activeSession || sending || isTerminalState;
 
   return (
     <div className="wa-container">
@@ -175,7 +184,10 @@ export function WhatsAppChat() {
               {connected ? "Connected" : "Disconnected"}
             </span>
           </div>
-          <button className="wa-new-btn" onClick={() => setShowNewForm((v) => !v)}>
+          <button
+            className="wa-new-btn"
+            onClick={() => (showNewForm ? setShowNewForm(false) : openNewChatForm())}
+          >
             {showNewForm ? "Close" : "+ New Chat"}
           </button>
         </div>
@@ -269,6 +281,14 @@ export function WhatsAppChat() {
                 </div>
               </div>
               <span className={`wa-status-pill ${statusClass(activeSession.state)}`}>{activeSession.state}</span>
+              <button
+                type="button"
+                className="wa-new-btn"
+                onClick={openNewChatForm}
+                style={{ marginLeft: "0.25rem", background: "rgba(255,255,255,0.18)" }}
+              >
+                + New Chat
+              </button>
             </header>
 
             <div className="wa-context-bar">
@@ -282,7 +302,18 @@ export function WhatsAppChat() {
 
             {activeSession.state === "OPTED_OUT" && (
               <div className="wa-banner wa-banner-warn">
-                You have opted out (STOP). All automated and follow-up messages are permanently suppressed.
+                <span>You have opted out (STOP). All automated and follow-up messages are permanently suppressed.</span>
+                <button type="button" className="wa-new-btn" onClick={openNewChatForm}>
+                  + New Chat
+                </button>
+              </div>
+            )}
+            {activeSession.state === "RESOLVED" && (
+              <div className="wa-banner wa-banner-info">
+                <span>This delivery request is resolved ({activeSession.resolution_outcome ?? "completed"}).</span>
+                <button type="button" className="wa-new-btn" onClick={openNewChatForm}>
+                  + New Chat
+                </button>
               </div>
             )}
             {activeSession.state === "HUMAN_TAKEOVER" && (
@@ -346,7 +377,9 @@ export function WhatsAppChat() {
                 disabled={isInputLocked}
                 placeholder={
                   activeSession.state === "OPTED_OUT"
-                    ? "Messaging disabled after STOP opt-out"
+                    ? "Messaging disabled after STOP opt-out — click + New Chat"
+                    : activeSession.state === "RESOLVED"
+                    ? "Conversation resolved — click + New Chat to start a fresh chat"
                     : "Type a message in English, Hindi, Hinglish, or Tamil..."
                 }
               />

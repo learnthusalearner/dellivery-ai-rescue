@@ -166,3 +166,36 @@ def test_yes_confirm_and_sunday_weekday_or_iso_date_extraction(client: TestClien
     )
     assert r_iso.status_code == 200
     assert "sunday" in (r_iso.json()["ai_message"]["content"] or "").lower()
+
+
+def test_stop_variants_and_stop_after_escalation_without_false_positive(client: TestClient) -> None:
+    # 1. "near bus stop" must NOT trigger STOP opt-out
+    s0 = client.post(
+        "/api/v1/chat/sessions",
+        json={"customer_name": "Neha", "brand": "boAt", "city": "Bengaluru", "reason_code": "ADDRESS_ISSUE", "language": "en"},
+    )
+    cid0 = s0.json()["conversation_id"]
+    r0 = client.post(
+        f"/api/v1/chat/sessions/{cid0}/messages",
+        json={"content": "Address is Flat 12, near bus stop, pincode 560038"},
+    )
+    assert r0.status_code == 200
+    assert r0.json()["session"]["state"] != "OPTED_OUT"
+    assert r0.json()["decision"]["intent"] == "ADDRESS_CORRECTION"
+
+    # 2. "stop again" / "stop please" after escalation must still opt out cleanly
+    s1 = client.post(
+        "/api/v1/chat/sessions",
+        json={"customer_name": "Rohan", "brand": "boAt", "city": "Bengaluru", "reason_code": "CUSTOMER_NOT_REACHABLE", "language": "en"},
+    )
+    cid1 = s1.json()["conversation_id"]
+    # Ambiguous turn -> ESCALATED_TO_OPS
+    r_esc = client.post(f"/api/v1/chat/sessions/{cid1}/messages", json={"content": "hmm not sure maybe"})
+    assert r_esc.status_code == 200
+    assert r_esc.json()["session"]["state"] == "ESCALATED_TO_OPS"
+
+    # Now send "stop again" -> must transition cleanly to OPTED_OUT (never clarify/fallback)
+    r_stop = client.post(f"/api/v1/chat/sessions/{cid1}/messages", json={"content": "stop again"})
+    assert r_stop.status_code == 200
+    assert r_stop.json()["session"]["state"] == "OPTED_OUT"
+    assert r_stop.json()["decision"]["intent"] == "OPT_OUT"
