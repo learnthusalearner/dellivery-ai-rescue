@@ -124,7 +124,13 @@ export interface CreateSessionInput {
   use_live_sandbox: boolean;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+function resolveApiBase(): string {
+  const raw = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
+  if (!raw) return "/api/v1";
+  return raw.endsWith("/api/v1") ? raw : `${raw}/api/v1`;
+}
+
+const API_BASE = resolveApiBase();
 
 export async function fetchSystemHealth(): Promise<SystemHealth> {
   const res = await fetch(`${API_BASE}/system/health`);
