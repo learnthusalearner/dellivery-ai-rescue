@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue Pilot — Complete Technical Architecture
 
-> **Status:** Final Evaluation Ready (Pilot Scope) — 14 Alembic-managed tables (`2dd01c105893 (head)`), 55 automated tests, 300-case evaluation (`evaluation_report.md`), `docs/discovery.md`, and `docs/walkthrough.md` complete. External production dependencies (WhatsApp BSP, SSO/JWT, KMS, PostgreSQL) explicitly documented.
+> **Status:** Final Evaluation Ready (Pilot Scope) — 14 Alembic-managed tables (`2dd01c105893 (head)`), 65 automated tests, 300-case evaluation (`evaluation_report.md`), `docs/discovery.md`, and `docs/walkthrough.md` complete. Dual SQLite/PostgreSQL support verified on Supabase PostgreSQL 17. External production dependencies (WhatsApp BSP, SSO/JWT, KMS) explicitly documented.
 
 ---
 
@@ -202,6 +202,20 @@ erDiagram
     SHIPMENTS ||--o{ TMS_ACTION_LOGS : "mutates"
     CONVERSATIONS ||--o{ HUMAN_AGENT_ASSIGNMENTS : "assigned_to"
     CONVERSATIONS ||--o{ COST_RECORDS : "incurs"
+    BRAND_CONFIGS ||--o{ NDR_EVENTS : "configures"
+    SHIPMENTS ||--o{ SHIPMENT_TIMELINE_EVENTS : "records"
+
+    BRAND_CONFIGS {
+        string brand_id PK
+        string brand_name
+        string conversation_tone
+        json supported_languages
+        json allowed_actions
+        json escalation_rules
+        int max_reminders
+        int reminder_delay_minutes
+        datetime updated_at
+    }
 
     SHIPMENTS {
         string awb PK
@@ -336,9 +350,41 @@ erDiagram
         float cost_inr
         datetime created_at
     }
+
+    BACKGROUND_JOBS {
+        string id PK
+        string job_type
+        string dedupe_key UK
+        string status
+        json payload_json
+        int attempts
+        datetime run_after
+        datetime locked_until
+        datetime updated_at
+    }
+
+    POLLING_CHECKPOINTS {
+        string job_name PK
+        int next_page
+        datetime last_polled_at
+        datetime updated_at
+    }
+
+    SHIPMENT_TIMELINE_EVENTS {
+        string id PK
+        string awb FK
+        string ndr_id
+        string conversation_id
+        string event_type
+        string actor_type
+        string idempotency_key
+        string operation_status
+        json payload_redacted
+        datetime created_at
+    }
 ```
 
-### Key Integrity Constraints (Implemented in Alembic Migration `16f0a36dd86e`)
+### Key Integrity Constraints (Implemented Across Alembic Migrations `16f0a36dd86e` → `2dd01c105893`)
 - `ndr_events.ndr_id` is Primary Key → prevents duplicate NDR ingestion across overlapping polls and webhooks.
 - `conversations.ndr_id` is `UNIQUE` → at most one active rescue conversation per NDR event, with `CHECK (reminder_count BETWEEN 0 AND 1)`.
 - `tms_action_logs.idempotency_key` is `UNIQUE`, plus partial unique index `uq_tms_active_ndr_action` on `(ndr_id, action_type)` where `status IN ('PENDING', 'IN_FLIGHT', 'UNKNOWN_TIMEOUT', 'SUCCEEDED', 'SUCCEEDED_RECONCILED')` → prevents duplicate re-attempts even across request timeouts.
@@ -634,10 +680,10 @@ dellivery-ndr-rescue/
 
 ### Remaining Unresolved Dependencies & Open Questions
 1. **External Messaging BSP (Production Blocker):** A WhatsApp Business Solution Provider (Gupshup/Twilio/Meta) with pre-approved multilingual NDR templates is required before real customers can be messaged.
-3. **LLM Provider & Legal DPA:** Confirm which LLM provider/key is available for the pilot (and whether zero-data-retention is enabled) vs. running a local/hybrid deterministic + LLM setup.
-4. **Pilot Brand COD Denominator:** Overall RTO % (`31% -> <24%`) requires total COD shipment volume per pilot brand, which is not exposed by the NDR-only feed.
-5. **Ops Helpline Contact & Quiet Hours:** Confirm the exact support contact to share on `close_politely` closures and whether IST quiet hours (e.g., 21:00–08:00) apply to outreach/reminders.
-6. **RTO Reason Enum:** Confirm if `POST /v1/shipments/{awb}/rto` requires specific enum values for `{"reason"}` or accepts free text.
+2. **LLM Provider & Legal DPA:** Confirm which LLM provider/key is available for the pilot (and whether zero-data-retention is enabled) vs. running a local/hybrid deterministic + LLM setup.
+3. **Pilot Brand COD Denominator:** Overall RTO % (`31% -> <24%`) requires total COD shipment volume per pilot brand, which is not exposed by the NDR-only feed.
+4. **Ops Helpline Contact & Quiet Hours:** Confirm the exact support contact to share on `close_politely` closures and whether IST quiet hours (e.g., 21:00–08:00) apply to outreach/reminders.
+5. **RTO Reason Enum:** Confirm if `POST /v1/shipments/{awb}/rto` requires specific enum values for `{"reason"}` or accepts free text.
 
 ---
 

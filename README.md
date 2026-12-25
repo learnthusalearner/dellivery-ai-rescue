@@ -125,7 +125,7 @@ Copy-Item .env.example .env
 ```
 
 ### 2. Backend Setup & Database Migrations
-All 10 database tables (`shipments`, `ndr_events`, `conversations`, `conversation_messages`, `customer_consents`, `resolution_attempts`, `tms_action_logs`, `human_agent_assignments`, `audit_events`, `cost_records`) are created and evolved strictly via **Alembic migrations** (`backend/alembic/`).
+All 14 database tables (`brand_configs`, `shipments`, `ndr_events`, `conversations`, `conversation_messages`, `customer_consents`, `resolution_attempts`, `tms_action_logs`, `human_agent_assignments`, `audit_events`, `cost_records`, `background_jobs`, `polling_checkpoints`, `shipment_timeline_events`) are created and evolved strictly via **Alembic migrations** (`backend/alembic/`).
 
 ```powershell
 # Create virtual environment and install backend + dev dependencies
@@ -317,7 +317,8 @@ Implemented in [service.py](backend/app/analytics/service.py) and [routes_analyt
 ### Backend REST API (`/api/v1`)
 | Method | Endpoint | Auth / Role | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/system/health` | Public | DB connectivity, Alembic revision, timezone (`Asia/Kolkata`), TMS config status |
+| `GET` | `/api/v1/system/health` | Public | DB connectivity, dialect, Alembic revision, timezone (`Asia/Kolkata`), TMS config status |
+| `POST` | `/api/v1/system/poll-now` | `agent \| admin` | Trigger checkpointed incremental TMS NDR polling on demand |
 | `POST` | `/api/eval/conversations` | Flag-gated (`ENABLE_EVAL_ENDPOINTS=true`) | Official eval endpoint: `{"awb", "tms_api_key"}` → `{"conversation_id", "messages": [{"text"}]}` |
 | `POST` | `/api/eval/conversations/{id}/messages` | Flag-gated (`ENABLE_EVAL_ENDPOINTS=true`) | Official eval endpoint: `{"text"}` → `{"messages": [{"text"}]}` (synchronous TMS write + timeout reconciliation) |
 | `GET` | `/api/v1/chat/sessions` | Public (Eval Chat) | List shipment conversations for the WhatsApp-style customer chat UI |
@@ -325,7 +326,9 @@ Implemented in [service.py](backend/app/analytics/service.py) and [routes_analyt
 | `GET` | `/api/v1/chat/sessions/{id}` | Public (Eval Chat) | Fetch shipment metadata, status, and full chronological message history |
 | `POST` | `/api/v1/chat/sessions/{id}/messages` | Public (Eval Chat) | Send a customer message through `MultilingualConversationEngine` + `DeterministicResolutionEngine` |
 | `POST` | `/api/v1/webhooks/tms` | TMS verification (`GET /v1/ndr?awb=...`) | Receive `ndr.created` webhook events with deduplication & spoof rejection |
-| `GET` | `/api/v1/conversations/{id}` | `viewer \| agent \| admin` | Masked conversation & shipment summary (`******1234`, `[REDACTED_ADDRESS]`) |
+| `GET` | `/api/v1/conversations` | `viewer \| agent \| admin` | List & filter Ops Inbox conversations (`state`, `brand`, `language`, `control_mode`) |
+| `GET` | `/api/v1/conversations/{id}` | `viewer \| agent \| admin` | Masked conversation, transcript & shipment summary (`******1234`, `[REDACTED_ADDRESS]`) |
+| `POST` | `/api/v1/conversations/{id}/messages` | `agent \| admin` | Send a manual human-agent reply while conversation is in `HUMAN_TAKEOVER` mode |
 | `POST` | `/api/v1/conversations/{id}/takeover` | `agent \| admin` | Pause AI, assign human agent, cancel pending outreach jobs |
 | `POST` | `/api/v1/conversations/{id}/resume-ai` | `agent \| admin` | Release human assignment and resume AI (blocked on terminal states) |
 | `POST` | `/api/v1/conversations/{id}/reveal-pii` | `admin` only | Audited PII decryption (`PII_REVEALED` audit event with zero plaintext PII) |
