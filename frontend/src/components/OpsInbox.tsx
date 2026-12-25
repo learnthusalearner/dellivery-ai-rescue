@@ -24,6 +24,12 @@ export function OpsInbox({ opsToken }: { opsToken: string }) {
   const [err, setErr] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
+    if (!opsToken.trim()) {
+      setItems([]);
+      setSelected(null);
+      setErr("Enter an Operations Auth Token above to view the Ops Inbox.");
+      return;
+    }
     try {
       const data = await listOpsConversations(opsToken, {
         state: stateFilter || undefined,

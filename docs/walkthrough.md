@@ -8,7 +8,7 @@
 - **TMS Gateway (`backend/app/tms/`):** Sliding-window limiter (`<= 28 req/min`), `429 Retry-After` cooldown, `5xx` exponential backoff, and mandatory deterministic `Idempotency-Key` on all writes.
 - **Ingestion & Jobs (`backend/app/ingestion/`, `backend/app/jobs/`):** Checkpointed incremental poller (`polling_checkpoints`) + verified webhook receiver (`POST /api/v1/webhooks/tms`) + restart-safe `background_jobs`.
 - **AI + Deterministic Core (`backend/app/nlu/`, `backend/app/decision/`):** Multilingual NLU (`en`, `hi`, `hinglish`, `ta`) with pre-LLM `STOP` & prompt-injection checks, PII-redacted LLM fallback, deterministic IST/Sunday/pincode/brand-policy validation, and post-timeout recovery.
-- **Frontend (`frontend/`):** React 19 + TypeScript + Vite app featuring a responsive WhatsApp-style Customer Chat (`WhatsAppChat.tsx`) and Ops Analytics & Health dashboard (`App.tsx`).
+- **Frontend (`frontend/`):** React 19 + TypeScript + Vite app featuring a responsive WhatsApp-style Customer Chat (`WhatsAppChat.tsx`) and an Operations Dashboard (`OpsInbox.tsx` + `App.tsx`) with conversation filters, transcript view, human takeover/resume, manual agent replies, append-only shipment timeline, and live analytics/cost tracking.
 
 ## 3. Live Customer Conversation Demonstration
 1. Start backend (`uvicorn app.main:app --app-dir backend --port 8000`) and frontend (`cd frontend && npm run dev`, open `http://localhost:5173`).
@@ -20,9 +20,11 @@ With `ENABLE_EVAL_ENDPOINTS=true` and a provisioned `TMS_API_KEY`:
 1. `POST /api/eval/conversations` with `{"awb": "<awb>", "tms_api_key": "<key>"}` fetches the live NDR from `https://d2fx6o52qv8n2b.cloudfront.net` and returns the localized initial greeting.
 2. `POST /api/eval/conversations/{id}/messages` processes customer turns synchronously, validates IST dates/pincodes, executes `POST /v1/shipments/{awb}/{reattempt|address|payment-mode|rto|opt-out}` with deterministic `Idempotency-Key`, and reconciles lost HTTP responses via `GET /v1/shipments/{awb}`.
 
-## 5. Human Takeover
-- Authenticated Ops agents (`X-Ops-Token` with `agent`/`admin` role) call `POST /api/v1/conversations/{id}/takeover` to switch `control_mode = HUMAN`, pause all automated AI replies, cancel pending outreach jobs, and append `HUMAN_TAKEOVER` to the shipment timeline.
-- `POST /api/v1/conversations/{id}/resume-ai` hands control back (`HUMAN_HANDBACK`). Admin-only `POST /api/v1/conversations/{id}/reveal-pii` decrypts phone/address with a PII-free `PII_REVEALED` audit event.
+## 5. Operations Inbox, Human Takeover & Manual Agent Reply
+- Open the **Ops Analytics** tab and enter an authorized Ops token (e.g., `agent` or `admin` role configured via `OPS_AGENT_TOKEN` / `OPS_ADMIN_TOKEN` in `.env`; development tokens are rejected when `APP_ENV` is `staging` or `production`).
+- Filter conversations by `state`, `brand`, `language`, or `control_mode` (`GET /api/v1/conversations`), click any thread to inspect its full transcript (`GET /api/v1/conversations/{id}`) and PII-scrubbed shipment event timeline (`GET /api/v1/shipments/{awb}/timeline`).
+- Click **Take Over (Pause AI)** (`POST /api/v1/conversations/{id}/takeover`) to switch `control_mode = HUMAN`, pause automated AI replies, cancel pending outreach jobs, and append `HUMAN_TAKEOVER` to the timeline.
+- Send manual replies directly from the Ops Inbox composer (`POST /api/v1/conversations/{id}/messages`, enforced with `STOP` suppression and no-promise guardrails), or click **Resume AI** (`POST /api/v1/conversations/{id}/resume-ai`) to hand back (`HUMAN_HANDBACK`). Admin-only `POST /api/v1/conversations/{id}/reveal-pii` decrypts phone/address with a PII-free `PII_REVEALED` audit event.
 
 ## 6. Safety & Idempotency
 - **Zero PII in AI/Logs:** `build_pii_safe_prompt()`, `PIIScrubbingFilter`, `record_audit_event()`, and `append_shipment_timeline_event()` scrub phone numbers, addresses, and secrets unconditionally.
@@ -49,4 +51,5 @@ With `ENABLE_EVAL_ENDPOINTS=true` and a provisioned `TMS_API_KEY`:
 ## 10. Known Limitations
 - **No Production Messaging BSP:** Live WhatsApp/SMS delivery requires integrating an external BSP implementing `MessagingProvider`.
 - **Undocumented TMS Webhook Auth:** Mitigated via server-side `GET /v1/ndr?awb=...` verification; add IP allowlisting in production.
-- **Ops Inbox UI Scope:** Frontend provides Customer Chat + Ops Analytics/Health; multi-thread Ops agent chat composer UI and corporate SSO/PostgreSQL migration are deferred to production rollout.
+- **No Live Push (SSE) Yet:** Ops Inbox refreshes on filter/action/button click rather than WebSocket/SSE push.
+- **Single-Node Pilot Infrastructure:** SQLite WAL, in-memory `/api/eval` session key map, and env-configured Ops tokens are scoped for single-node evaluation; production requires PostgreSQL, corporate SSO/JWT, and KMS secret management.

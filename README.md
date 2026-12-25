@@ -5,14 +5,14 @@
 The **Dellivery NDR Rescue Pilot** is an automated, multilingual conversational outreach and operations workbench designed to resolve Cash-on-Delivery (COD) Non-Delivery Reports (NDRs) quickly, safely, and at low cost before shipments are marked Return-to-Origin (RTO).
 
 ### Repository Contents (Pilot Pack v1.1)
-- [client_brief.md](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/client_brief.md) — Business context, pilot goals, constraints, and 4-week success targets.
-- [kickoff_transcript.md](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/kickoff_transcript.md) — Stakeholder kickoff notes (Ops, TMS Engineering, NDR Desk).
-- [ndr_events.jsonl](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/ndr_events.jsonl) — 2,000 seeded COD NDR events matching the TMS sandbox dataset.
-- [sample_conversations.jsonl](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/sample_conversations.jsonl) — 300 multilingual customer conversation test cases with gold outcomes for evaluation.
-- [ARCHITECTURE.md](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/ARCHITECTURE.md) — Complete system design, TMS API contract, dataset analysis, traceability matrix, and deployment path.
-- [docs/discovery.md](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/docs/discovery.md) — Concise (<= 2-page) discovery brief covering business problem, dataset/TMS findings, constraints, and risks.
-- [docs/walkthrough.md](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/docs/walkthrough.md) — Evaluation walkthrough covering architecture, live chat demo, TMS write-back, takeover, safety, eval results, and rollout metrics.
-- [evaluation_report.md](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/evaluation_report.md) — Full 300-conversation evaluation report (`evaluation_results.json`, `evaluation_failed_cases.json`).
+- [client_brief.md](client_brief.md) — Business context, pilot goals, constraints, and 4-week success targets.
+- [kickoff_transcript.md](kickoff_transcript.md) — Stakeholder kickoff notes (Ops, TMS Engineering, NDR Desk).
+- [ndr_events.jsonl](ndr_events.jsonl) — 2,000 seeded COD NDR events matching the TMS sandbox dataset.
+- [sample_conversations.jsonl](sample_conversations.jsonl) — 300 multilingual customer conversation test cases with gold outcomes for evaluation.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Complete system design, TMS API contract, dataset analysis, traceability matrix, and deployment path.
+- [docs/discovery.md](docs/discovery.md) — Concise (<= 2-page) discovery brief covering business problem, dataset/TMS findings, constraints, and risks.
+- [docs/walkthrough.md](docs/walkthrough.md) — Evaluation walkthrough covering architecture, live chat demo, TMS write-back, takeover, safety, eval results, and rollout metrics.
+- [evaluation_report.md](evaluation_report.md) — Full 300-conversation evaluation report (`evaluation_results.json`, `evaluation_failed_cases.json`).
 
 ### TMS Sandbox
 - **Base URL:** `https://d2fx6o52qv8n2b.cloudfront.net` (documentation at `/`)
@@ -101,7 +101,7 @@ The **Dellivery NDR Rescue Pilot** is an automated, multilingual conversational 
 
 ## 7. Technical Architecture Summary
 
-The finalized technical architecture (12 modules, relational schema, lifecycle state machines, idempotent TMS outbox design, frontend–backend API contract, and proposed folder structure) is documented in [ARCHITECTURE.md](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/ARCHITECTURE.md).
+The finalized technical architecture (12 modules, relational schema, lifecycle state machines, idempotent TMS outbox design, frontend–backend API contract, and proposed folder structure) is documented in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ### Architectural Highlights
 - **Stack:** Python 3.11+ / FastAPI backend, SQLite WAL (PostgreSQL-compatible schema) with DB-backed priority job queue, and React + TypeScript Operations Dashboard with SSE live updates.
@@ -265,7 +265,7 @@ Implemented in `backend/app/decision/` (`engine.py`, `executor.py`, `guardrails.
 
 ## 14. Automated 300-Conversation Evaluation Harness (Phase 9)
 
-Implemented in [run_eval.py](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/backend/eval/run_eval.py), replaying all **300** conversations in `sample_conversations.jsonl` end-to-end through `MultilingualConversationEngine` + `DeterministicResolutionEngine` + migrated SQLite DB + deterministic TMS fixture (zero repeated live sandbox writes).
+Implemented in [run_eval.py](backend/eval/run_eval.py), replaying all **300** conversations in `sample_conversations.jsonl` end-to-end through `MultilingualConversationEngine` + `DeterministicResolutionEngine` + migrated SQLite DB + deterministic TMS fixture (zero repeated live sandbox writes).
 
 ```powershell
 # Run full 300-conversation evaluation and regenerate reports
@@ -273,9 +273,9 @@ $env:PYTHONPATH="backend"; .\.venv\Scripts\python.exe backend\eval\run_eval.py
 ```
 
 ### Generated Artifacts
-- [evaluation_report.md](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/evaluation_report.md) — Executive summary, per-intent P/R/F1, language breakdown, and improvement recommendations.
-- [evaluation_results.json](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/evaluation_results.json) — Machine-readable evaluation metrics.
-- [evaluation_failed_cases.json](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/evaluation_failed_cases.json) — Separated classification, extraction, and execution errors.
+- [evaluation_report.md](evaluation_report.md) — Executive summary, per-intent P/R/F1, language breakdown, and improvement recommendations.
+- [evaluation_results.json](evaluation_results.json) — Machine-readable evaluation metrics.
+- [evaluation_failed_cases.json](evaluation_failed_cases.json) — Separated classification, extraction, and execution errors.
 
 ### Actual Measured Results (300 / 300 Conversations, 0 Skipped)
 - **Intent Classification Accuracy:** `100.00%` | **Macro F1:** `100.00%`
@@ -287,7 +287,7 @@ $env:PYTHONPATH="backend"; .\.venv\Scripts\python.exe backend\eval\run_eval.py
 
 ## 15. Business Analytics & Cost Tracking (Phase 10)
 
-Implemented in [service.py](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/backend/app/analytics/service.py) and [routes_analytics.py](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/backend/app/api/routes_analytics.py) (`GET /api/v1/analytics/summary`, `GET /api/v1/analytics/costs`), connected to the React Ops Dashboard ([App.tsx](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/frontend/src/App.tsx)).
+Implemented in [service.py](backend/app/analytics/service.py) and [routes_analytics.py](backend/app/api/routes_analytics.py) (`GET /api/v1/analytics/summary`, `GET /api/v1/analytics/costs`), connected to the React Ops Dashboard ([App.tsx](frontend/src/App.tsx)).
 
 ### Explicit Metric Formulas (Observed Persisted Data Only)
 1. **Total NDR Events Processed:** `COUNT(ndr_events)`
@@ -336,7 +336,7 @@ Implemented in [service.py](file:///c:/Users/KIIT/Downloads/1797841775583-delliv
 | `PUT` | `/api/v1/brands/{brand_id}` | `admin` only | Create or update brand configuration (legal `opt_out` always preserved; `max_reminders <= 1`) |
 | `GET` | `/api/v1/shipments/{awb}/timeline` | `viewer \| agent \| admin` | Append-only, PII-redacted per-shipment event timeline (messages, intents, writes, takeover, final status) |
 
-### Key Environment Variables (see [.env.example](file:///c:/Users/KIIT/Downloads/1797841775583-dellivery_pack_v1.1/.env.example))
+### Key Environment Variables (see [.env.example](.env.example))
 - **Core:** `APP_ENV`, `LOG_LEVEL`, `DATABASE_URL`, `CORS_ORIGINS`, `DELIVERY_TIMEZONE=Asia/Kolkata`
 - **TMS Sandbox:** `TMS_BASE_URL=https://d2fx6o52qv8n2b.cloudfront.net`, `TMS_API_KEY` (provisioned via `POST /v1/sandbox/tenants`), `TMS_RATE_LIMIT_PER_MIN=28`, `WEBHOOK_VERIFY_WITH_TMS=true`
 - **Security & Auth:** `PII_ENCRYPTION_KEY`, `PII_HASH_SALT`, `OPS_ADMIN_TOKEN`, `OPS_AGENT_TOKEN`, `OPS_VIEWER_TOKEN`

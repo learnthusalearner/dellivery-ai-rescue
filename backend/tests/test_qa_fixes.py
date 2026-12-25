@@ -85,3 +85,35 @@ def test_qa_bug02_and_bug03_customer_chat_records_complete_timeline(client: Test
         "TMS_WRITE_SUCCEEDED",
         "SHIPMENT_FINAL_STATUS",
     }.issubset(ev_types)
+
+
+def test_dev_ops_tokens_rejected_in_production(migrated_db_url: str, monkeypatch) -> None:
+    from app.config import get_settings
+    from app.db.session import create_db_engine, get_db
+    from app.main import create_app
+    from sqlalchemy.orm import sessionmaker
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OPS_ADMIN_TOKEN", "dev-ops-admin-token")
+    monkeypatch.setenv("OPS_AGENT_TOKEN", "dev-ops-agent-token")
+    monkeypatch.setenv("OPS_VIEWER_TOKEN", "dev-ops-viewer-token")
+    get_settings.cache_clear()
+
+    engine = create_db_engine(migrated_db_url)
+    TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+    def _override_db():
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app = create_app()
+    app.dependency_overrides[get_db] = _override_db
+    with TestClient(app) as prod_client:
+        for tok in ("dev-ops-admin-token", "dev-ops-agent-token", "dev-ops-viewer-token"):
+            r = prod_client.get("/api/v1/conversations", headers={"X-Ops-Token": tok})
+            assert r.status_code == 401
+    engine.dispose()
+    get_settings.cache_clear()

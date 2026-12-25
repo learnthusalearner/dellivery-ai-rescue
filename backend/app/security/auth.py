@@ -42,8 +42,14 @@ def get_current_ops_user(
         ("agent", settings.ops_agent_token.get_secret_value().strip(), "ops_agent"),
         ("viewer", settings.ops_viewer_token.get_secret_value().strip(), "ops_viewer"),
     ]
+    is_prod_like = settings.app_env in {"staging", "production"}
     for role, expected, default_uid in role_tokens:
-        if expected and hmac.compare_digest(token, expected):
+        if not expected:
+            continue
+        if is_prod_like and expected.startswith("dev-ops-"):
+            # Never allow default development tokens in staging/production
+            continue
+        if hmac.compare_digest(token, expected):
             uid = (x_ops_user or default_uid).strip()[:64] or default_uid
             return OpsUser(user_id=uid, role=role)
 

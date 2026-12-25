@@ -24,11 +24,18 @@ export function App() {
   const [activeTab, setActiveTab] = useState<"chat" | "ops">("chat");
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
-  const [opsToken, setOpsToken] = useState<string>("dev-ops-agent-token");
+  const [opsToken, setOpsToken] = useState<string>(() =>
+    import.meta.env.DEV ? (import.meta.env.VITE_DEV_OPS_TOKEN ?? "") : ""
+  );
   const [healthErr, setHealthErr] = useState<string | null>(null);
   const [analyticsErr, setAnalyticsErr] = useState<string | null>(null);
 
   const loadAnalytics = useCallback((token: string) => {
+    if (!token.trim()) {
+      setAnalytics(null);
+      setAnalyticsErr("Enter an Operations Auth Token above to load analytics and Ops Inbox.");
+      return;
+    }
     fetchAnalyticsSummary(token)
       .then((data) => {
         setAnalytics(data);
