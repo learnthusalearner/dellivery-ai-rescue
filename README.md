@@ -381,6 +381,6 @@ Implemented in [service.py](backend/app/analytics/service.py) and [routes_analyt
 | Live WhatsApp / SMS Messaging Provider | External | Not Included | Abstracted behind `MessagingProvider`; simulator used in pilot |
 
 ### AI Usage Log
-- **AI Assistance Used During Development:** Used an AI coding assistant (Antigravity / Gemini) iteratively across architecture design, boilerplate scaffolding, FastAPI/SQLAlchemy/React implementation, automated test writing, and live QA debugging.
-- **Human Verification & Ownership:** All requirements, TMS sandbox schemas, safety guardrails (deterministic STOP, IST Sunday/3-day rules, pincode validation, idempotent write reconciliation, PII redaction), database migrations, 300-conversation evaluation metrics, and live Render/Vercel/Supabase deployment checks were reviewed, executed, and verified directly against real test suites and live endpoints.
+- **AI Assistance Used During Development:** Used an AI coding assistant (Antigravity / Gemini) for live QA debugging.
+- **Human Verification & Ownership:** All requirements, TMS sandbox schemas, safety guardrails (deterministic STOP, IST Sunday/3-day rules, pincode validation, idempotent write reconciliation, PII redaction), database migrations, 300-conversation evaluation metrics, and live Render/Vercel/Supabase deployment checks were reviewed and verified directly against real test suites and live endpoints.
 - **Runtime AI Design:** Customer-facing NLU defaults to a deterministic local multilingual engine (`LLM_PROVIDER=none`) for zero-latency, zero-PII-leakage, predictable unit economics, with an optional PII-redacted `RedactedLLMAdapter` (`openai`/`gemini`) that never receives raw phone numbers or street addresses and never executes TMS writes directly.
